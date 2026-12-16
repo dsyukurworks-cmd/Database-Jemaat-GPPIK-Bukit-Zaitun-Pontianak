@@ -3,12 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>Formulir Database Jemaat GPPIK Bukit Zaitun Pontianak</title>
+  <title>Database Jemaat GPPIK Bukit Zaitun Pontianak</title>
   <style>
     :root {
       --primary: #1e3a8a;
       --primary-light: #eff6ff;
       --accent: #0f766e;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
       --bg: #f1f5f9;
       --card: #ffffff;
       --border: #cbd5e1;
@@ -55,6 +57,26 @@
       justify-content: space-between;
       align-items: center;
     }
+    .rev-bar {
+      background: #fffbeb;
+      border: 1.5px solid #fcd34d;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .rev-active-banner {
+      background: var(--warn-bg);
+      color: #92400e;
+      border: 1px solid #f59e0b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 0.86rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
     .field { margin-bottom: 12px; }
     .field label {
       display: block;
@@ -68,6 +90,7 @@
     input[type="text"],
     input[type="tel"],
     input[type="date"],
+    input[type="file"],
     select,
     textarea {
       width: 100%;
@@ -102,6 +125,7 @@
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-accent { background: var(--accent); color: #fff; }
+    .btn-warn { background: #d97706; color: #fff; }
     .btn-outline { background: #fff; color: var(--primary); border: 1.5px solid var(--primary); }
     .btn-danger-sm {
       background: #fee2e2;
@@ -114,6 +138,9 @@
       cursor: pointer;
     }
     .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .search-row { display: flex; gap: 8px; margin-top: 8px; }
+    .search-row input { flex: 1; }
+    .search-row button { width: auto; white-space: nowrap; padding: 10px 16px; }
     .child-box {
       border: 1px solid #cbd5e1;
       border-radius: 10px;
@@ -145,6 +172,14 @@
     .status-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
     .maps-preview { margin-top: 8px; font-size: 0.84rem; }
     .maps-preview a { color: var(--primary); font-weight: 600; }
+    .photo-preview-wrap { margin-top: 10px; text-align: center; }
+    .photo-preview-wrap img {
+      max-width: 100%;
+      max-height: 240px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      object-fit: cover;
+    }
   </style>
 </head>
 <body>
@@ -157,7 +192,15 @@
   <div class="container">
     <div id="alertBox" class="status-box hidden"></div>
 
-    <form id="jemaatForm">
+    <div id="revActiveBanner" class="rev-active-banner hidden">
+      <div>
+        <strong>Mode Revisi Aktif</strong><br />
+        <span id="revIdLabel"></span>
+      </div>
+      <button type="button" class="btn-danger-sm" onclick="cancelRevision()">Batal Revisi</button>
+    </div>
+
+    <form id="jemaatForm" autocomplete="off">
       <!-- 1. KEPALA KELUARGA -->
       <div class="card">
         <div class="card-title">1. Data Kepala Keluarga (Ayah)</div>
@@ -302,26 +345,68 @@
         </div>
       </div>
 
-      <button type="submit" id="submitBtn" class="btn btn-primary" style="padding: 14px; font-size: 1rem;">
-        Kirim Data Keluarga
-      </button>
+      <!-- 5. FOTO KELUARGA -->
+      <div class="card">
+        <div class="card-title">5. Foto Keluarga</div>
+        <div class="field">
+          <label>Unggah / Ambil Foto Keluarga</label>
+          <input type="file" id="fotoInput" accept="image/*" onchange="handlePhotoSelect(this)" />
+          <div class="hint">Pilih foto dari galeri HP atau kamera. Foto otomatis dikompres agar cepat terkirim ke Google Drive gereja.</div>
+          <div id="existingPhotoLink" class="maps-preview hidden"></div>
+          <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
+            <img id="photoPreviewImg" alt="Pratinjau Foto Keluarga" />
+            <div style="margin-top:8px;">
+              <button type="button" class="btn-danger-sm" onclick="clearPhoto()">Hapus Foto Pilihan</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-group" style="margin-top: 4px;">
+        <button type="button" id="resetBtn" class="btn btn-outline" style="padding: 14px; font-size: 0.95rem; border-color: var(--danger); color: var(--danger);" onclick="confirmResetForm()">
+          Reset / Hapus Isian
+        </button>
+        <button type="submit" id="submitBtn" class="btn btn-primary" style="padding: 14px; font-size: 0.95rem;">
+          Kirim Data Keluarga
+        </button>
+      </div>
     </form>
 
     <div id="successCard" class="card hidden" style="text-align:center;">
-      <h2 style="color: var(--success); margin-top: 0;">Data Berhasil Dikirim!</h2>
+      <h2 style="color: var(--success); margin-top: 0;">Data Berhasil Disimpan!</h2>
       <p id="successDetail" style="font-size: 0.95rem;"></p>
       <button type="button" class="btn btn-primary" onclick="resetFormAll()">Isi Data Keluarga Lain</button>
+    </div>
+
+    <!-- FITUR REVISI / TAMBAH ANGGOTA -->
+    <div class="rev-bar" style="margin-top: 16px;">
+      <button type="button" class="btn btn-warn" onclick="toggleRevPanel()">
+        Revisi Data / Tambah Anggota Keluarga
+      </button>
+      <div id="revSearchPanel" class="hidden" style="margin-top:10px;">
+        <div class="hint" style="margin-bottom:8px; color:#78350f;">
+          Sudah pernah mengisi sebelumnya? Masukkan <b>Nama Kepala Keluarga, Suami, atau Istri</b> untuk memanggil data lama.
+        </div>
+        <div class="search-row">
+          <input type="text" id="revNama" placeholder="Nama Kepala Keluarga / Suami / Istri" />
+          <button type="button" id="revSearchBtn" class="btn btn-primary" onclick="searchFamily()">Cari Data</button>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
     // =========================================================================
-    // TEMPEL URL WEB APP GOOGLE APPS SCRIPT ANDA DI SINI SEBELUM DIBAGIKAN KE WA
+    // TEMPEL URL WEB APP GOOGLE APPS SCRIPT ANDA DI SINI SEBELUM DIBAGIKAN/BUILD
     // Contoh: 'https://script.google.com/macros/s/AKfycb.../exec'
     // =========================================================================
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwOUj90AP_WHChjMJ0APKxuYQTpApvU_XPOGN2wt95kZGbYTMBQWul0MlbGSbEcnzKR/exec';
+    const APPS_SCRIPT_URL = 'PASTE_URL_WEB_APP_APPS_SCRIPT_ANDA_DI_SINI';
 
     let childCount = 0;
+    let editingIdKeluarga = '';
+    let existingFotoUrl = '';
+    let selectedPhotoBase64 = '';
+    let alertTimer = null;
 
     function calcAgeText(dateStr) {
       if (!dateStr) return '';
@@ -348,7 +433,35 @@
       document.getElementById(wrapId).classList.toggle('hidden', val !== 'DLL');
     }
 
-    function addChild() {
+    function setSelectOrOtherJob(selectId, wrapId, otherId, val) {
+      const sel = document.getElementById(selectId);
+      const wrap = document.getElementById(wrapId);
+      const other = document.getElementById(otherId);
+      if (!val) {
+        sel.value = '';
+        wrap.classList.add('hidden');
+        other.value = '';
+        return;
+      }
+      if (val.startsWith('DLL (')) {
+        sel.value = 'DLL';
+        wrap.classList.remove('hidden');
+        other.value = val.slice(5, -1);
+      } else {
+        const found = Array.from(sel.options).some(function (o) { return o.value === val || o.text === val; });
+        if (found) {
+          sel.value = val;
+          wrap.classList.add('hidden');
+          other.value = '';
+        } else {
+          sel.value = 'DLL';
+          wrap.classList.remove('hidden');
+          other.value = val;
+        }
+      }
+    }
+
+    function addChild(prefill) {
       childCount++;
       const idx = childCount;
       const div = document.createElement('div');
@@ -411,6 +524,18 @@
         </div>
       `;
       document.getElementById('childrenContainer').appendChild(div);
+
+      if (prefill) {
+        div.querySelector('.ch-nama').value = prefill.nama || '';
+        div.querySelector('.ch-tempat').value = prefill.tempatLahir || '';
+        div.querySelector('.ch-tgl').value = prefill.tanggalLahir || '';
+        div.querySelector('.ch-usia').value = prefill.usia || calcAgeText(prefill.tanggalLahir || '');
+        const pendSel = div.querySelector('.ch-pend');
+        pendSel.value = prefill.pendidikan || '';
+        updateChildGrade(pendSel);
+        div.querySelector('.ch-kelas').value = (prefill.kelasSemester && prefill.kelasSemester !== '-') ? prefill.kelasSemester : '';
+        div.querySelector('.ch-sekolah').value = (prefill.tempatSekolah && prefill.tempatSekolah !== '-') ? prefill.tempatSekolah : '';
+      }
     }
 
     function removeChild(idx) {
@@ -456,12 +581,154 @@
       );
     }
 
+    function handlePhotoSelect(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        const img = new Image();
+        img.onload = function () {
+          const maxW = 1024;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxW) {
+            h = Math.round(h * (maxW / w));
+            w = maxW;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          selectedPhotoBase64 = canvas.toDataURL('image/jpeg', 0.75);
+          document.getElementById('photoPreviewImg').src = selectedPhotoBase64;
+          document.getElementById('photoPreviewWrap').classList.remove('hidden');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPhoto() {
+      selectedPhotoBase64 = '';
+      document.getElementById('fotoInput').value = '';
+      document.getElementById('photoPreviewImg').src = '';
+      document.getElementById('photoPreviewWrap').classList.add('hidden');
+    }
+
     function showAlert(msg, isError) {
       const box = document.getElementById('alertBox');
       box.textContent = msg;
       box.className = 'status-box ' + (isError ? 'status-err' : 'status-ok');
       box.classList.remove('hidden');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (alertTimer) clearTimeout(alertTimer);
+      if (!isError) {
+        alertTimer = setTimeout(function () {
+          box.classList.add('hidden');
+        }, 5000);
+      }
+    }
+
+    function toggleRevPanel() {
+      document.getElementById('revSearchPanel').classList.toggle('hidden');
+    }
+
+    function searchFamily() {
+      const nama = document.getElementById('revNama').value.trim();
+      if (!nama) {
+        showAlert('Masukkan Nama Kepala Keluarga, Suami, atau Istri.', true);
+        return;
+      }
+      const btn = document.getElementById('revSearchBtn');
+      btn.disabled = true;
+      btn.textContent = 'Mencari...';
+
+      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes('PASTE_URL')) {
+        btn.disabled = false;
+        btn.textContent = 'Cari Data';
+        showAlert('URL Google Apps Script belum diisi di file HTML ini.', true);
+        return;
+      }
+      fetch(APPS_SCRIPT_URL + '?action=find&nama=' + encodeURIComponent(nama))
+        .then(function (r) { return r.json(); })
+        .then(handleFindResult)
+        .catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = 'Cari Data';
+          showAlert('Gagal mencari data. Pastikan koneksi internet aktif: ' + err.message, true);
+        });
+    }
+
+    function handleFindResult(res) {
+      const btn = document.getElementById('revSearchBtn');
+      btn.disabled = false;
+      btn.textContent = 'Cari Data';
+
+      if (!res || res.status !== 'ok') {
+        showAlert(res && res.message ? res.message : 'Data tidak ditemukan.', true);
+        return;
+      }
+
+      editingIdKeluarga = res.idKeluarga;
+      existingFotoUrl = res.fotoUrl || '';
+      clearPhoto();
+
+      document.getElementById('revIdLabel').textContent = 'ID Keluarga: ' + res.idKeluarga;
+      document.getElementById('revActiveBanner').classList.remove('hidden');
+      document.getElementById('revSearchPanel').classList.add('hidden');
+      document.getElementById('submitBtn').textContent = 'Simpan Perubahan (Revisi)';
+
+      if (res.kepalaKeluarga) {
+        const kk = res.kepalaKeluarga;
+        document.getElementById('kkNama').value = kk.nama || '';
+        document.getElementById('kkHp').value = kk.noHp || '';
+        document.getElementById('kkTempat').value = kk.tempatLahir || '';
+        document.getElementById('kkTgl').value = kk.tanggalLahir || '';
+        document.getElementById('kkUsia').value = kk.usia || calcAgeText(kk.tanggalLahir || '');
+        document.getElementById('kkPendidikan').value = kk.pendidikan || '';
+        setSelectOrOtherJob('kkPekerjaan', 'kkPekerjaanLainWrap', 'kkPekerjaanLain', kk.pekerjaan || '');
+      }
+
+      const adaPs = Boolean(res.pasangan && res.pasangan.nama);
+      document.getElementById('adaPasangan').checked = adaPs;
+      toggleSection('pasanganFields', adaPs);
+      if (adaPs) {
+        const ps = res.pasangan;
+        document.getElementById('psNama').value = ps.nama || '';
+        document.getElementById('psHp').value = ps.noHp || '';
+        document.getElementById('psTempat').value = ps.tempatLahir || '';
+        document.getElementById('psTgl').value = ps.tanggalLahir || '';
+        document.getElementById('psUsia').value = ps.usia || calcAgeText(ps.tanggalLahir || '');
+        document.getElementById('psPendidikan').value = ps.pendidikan || '';
+        setSelectOrOtherJob('psPekerjaan', 'psPekerjaanLainWrap', 'psPekerjaanLain', ps.pekerjaan || '');
+      }
+
+      document.getElementById('childrenContainer').innerHTML = '';
+      childCount = 0;
+      if (Array.isArray(res.anak) && res.anak.length > 0) {
+        res.anak.forEach(function (a) { addChild(a); });
+      } else {
+        addChild();
+      }
+
+      document.getElementById('alamat').value = res.alamat || '';
+      document.getElementById('koordinat').value = res.koordinat || '';
+      parseMapsInput(res.koordinat || '');
+
+      const linkEl = document.getElementById('existingPhotoLink');
+      if (existingFotoUrl) {
+        linkEl.innerHTML = 'Foto keluarga tersimpan: <a href="' + existingFotoUrl + '" target="_blank" rel="noopener">Lihat Foto Sebelumnya</a> (unggah baru jika ingin mengganti)';
+        linkEl.classList.remove('hidden');
+      } else {
+        linkEl.classList.add('hidden');
+      }
+
+      showAlert('Data keluarga ditemukan! Silakan edit atau klik + Tambah Anak, lalu tekan Simpan Perubahan (Revisi).', false);
+    }
+
+    function cancelRevision() {
+      resetFormAll();
     }
 
     function getJobValue(selectId, otherId) {
@@ -489,6 +756,9 @@
       });
 
       return {
+        idKeluarga: editingIdKeluarga,
+        fotoUrl: existingFotoUrl,
+        fotoBase64: selectedPhotoBase64,
         kepalaKeluarga: {
           nama: document.getElementById('kkNama').value,
           noHp: document.getElementById('kkHp').value,
@@ -513,47 +783,85 @@
       };
     }
 
-    document.getElementById('jemaatForm').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes('PASTE_URL')) {
-        showAlert('URL Google Apps Script belum diisi di file HTML ini. Silakan isi variabel APPS_SCRIPT_URL terlebih dahulu.', true);
-        return;
-      }
+    function showSuccessScreen(res) {
+      document.getElementById('jemaatForm').classList.add('hidden');
+      document.getElementById('revActiveBanner').classList.add('hidden');
+      document.getElementById('alertBox').classList.add('hidden');
+      const modeText = res.isRevision ? 'Data keluarga berhasil diperbarui (tanpa duplikasi)!' : 'Data keluarga baru berhasil disimpan!';
+      document.getElementById('successDetail').textContent =
+        modeText + ' ID Keluarga: ' + res.idKeluarga + '.';
+      document.getElementById('successCard').classList.remove('hidden');
+    }
 
+    document.getElementById('jemaatForm').addEventListener('submit', function (e) {
+      e.preventDefault();
       const btn = document.getElementById('submitBtn');
       btn.disabled = true;
       btn.textContent = 'Mengirim data ke Google Sheet...';
+      const payload = collectPayload();
 
-      try {
-        const payload = collectPayload();
-        await fetch(APPS_SCRIPT_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        });
-
-        document.getElementById('jemaatForm').classList.add('hidden');
-        document.getElementById('alertBox').classList.add('hidden');
-        document.getElementById('successDetail').textContent =
-          'Terima kasih, data keluarga ' + payload.kepalaKeluarga.nama + ' telah dikirim ke database GPPIK Bukit Zaitun Pontianak.';
-        document.getElementById('successCard').classList.remove('hidden');
-      } catch (err) {
-        showAlert('Gagal mengirim data. Pastikan koneksi internet aktif: ' + err.message, true);
-      } finally {
+      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes('PASTE_URL')) {
         btn.disabled = false;
-        btn.textContent = 'Kirim Data Keluarga';
+        btn.textContent = editingIdKeluarga ? 'Simpan Perubahan (Revisi)' : 'Kirim Data Keluarga';
+        showAlert('URL Google Apps Script belum diisi di file HTML ini. Silakan isi variabel APPS_SCRIPT_URL terlebih dahulu.', true);
+        return;
       }
+      fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      })
+        .then(function () {
+          btn.disabled = false;
+          btn.textContent = editingIdKeluarga ? 'Simpan Perubahan (Revisi)' : 'Kirim Data Keluarga';
+          showSuccessScreen({
+            isRevision: Boolean(editingIdKeluarga),
+            idKeluarga: editingIdKeluarga || '(Tersimpan di Google Sheet)',
+            namaKK: payload.kepalaKeluarga.nama
+          });
+        })
+        .catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = editingIdKeluarga ? 'Simpan Perubahan (Revisi)' : 'Kirim Data Keluarga';
+          showAlert('Gagal mengirim data. Pastikan koneksi internet aktif: ' + err.message, true);
+        });
     });
 
+    function confirmResetForm() {
+      if (confirm('Hapus semua data yang sudah diisi (termasuk koordinat GPS dan foto)?')) {
+        resetFormAll();
+      }
+    }
+
     function resetFormAll() {
-      document.getElementById('jemaatForm').reset();
+      const form = document.getElementById('jemaatForm');
+      form.reset();
+      editingIdKeluarga = '';
+      existingFotoUrl = '';
+      clearPhoto();
+      document.getElementById('existingPhotoLink').classList.add('hidden');
+      document.getElementById('revActiveBanner').classList.add('hidden');
+      document.getElementById('submitBtn').textContent = 'Kirim Data Keluarga';
+      document.getElementById('kkUsia').value = '';
+      document.getElementById('psUsia').value = '';
+      document.getElementById('kkPekerjaanLainWrap').classList.add('hidden');
+      document.getElementById('psPekerjaanLainWrap').classList.add('hidden');
+      document.getElementById('adaPasangan').checked = true;
+      document.getElementById('pasanganFields').classList.remove('hidden');
+      document.getElementById('koordinat').value = '';
+      const preview = document.getElementById('mapsPreview');
+      preview.innerHTML = '';
+      preview.classList.add('hidden');
+      const alertBox = document.getElementById('alertBox');
+      alertBox.textContent = '';
+      alertBox.classList.add('hidden');
       document.getElementById('childrenContainer').innerHTML = '';
       childCount = 0;
       addChild();
-      document.getElementById('mapsPreview').classList.add('hidden');
+      try { sessionStorage.clear(); localStorage.clear(); } catch (e) {}
       document.getElementById('successCard').classList.add('hidden');
-      document.getElementById('jemaatForm').classList.remove('hidden');
+      form.classList.remove('hidden');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
